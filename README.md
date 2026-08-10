@@ -1,7 +1,5 @@
 # CricScorer
 
-### Video Demo: <URL HERE>
-
 ### Description:
 
 CricScorer is a Command Line Interface (CLI) application, built in Python and styled with the `rich` library, that scores a full cricket match ball by ball — a digital, automated alternative to the traditional paper scorecard.
