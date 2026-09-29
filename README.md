@@ -89,7 +89,7 @@ _Numbered solid arrows follow `project.py`'s actual call order top to bottom (`s
 
 **`project.py`**: The main entry point for the application. It orchestrates file I/O (loading and saving data), establishes the initial team setup, prompts for match conditions (overs, toss), controls the flow of the two innings, and builds the toss/target/result messages shown to the user.
 
-**`test_project.py`**: Contains the `pytest` test suite. It uses `pytest`'s `tmp_path` fixture to dynamically create temporary files, testing the file I/O functions (`load_players_from_csv`, `load_available_player_ids`, `save_remaining_player_ids`) without ever touching the real `players.csv`/`new_ids.json`, and separately tests the pure message-building functions (`build_toss_string`, `build_target_string`, `build_result_string`) with no I/O involved at all.
+**`test_project.py`**: Contains the pytest test suite (7 tests). It checks the message-building functions in `project.py` (`build_toss_string`, `build_target_string`, `build_result_string`) against expected output, including wins by runs, wins by wickets, and ties. It also tests the pure statistical functions in `src/calculator.py` (`current_run_rate`, `required_run_rate`, `strike_rate`, `economy`) for correct rounding, division-by-zero handling, and TypeError on non-integer arguments.
 
 **`requirements.txt`**: Lists the external dependencies required to run the project — `rich` for terminal formatting, `pytest` for testing, and `python-dotenv` for loading environment variables from `.env`.
 
