@@ -8,7 +8,25 @@ from dotenv import load_dotenv
 load_dotenv()
 
 PLAYERS_PER_TEAM = 11
-SECRET_KEY = os.environ.get("MOBILE_HASH_KEY","default_key_for_mobile_hashing").encode()
+PLACEHOLDER_KEY = "your_secure_random_key_string_here"  # value shipped in .env.example
+
+def get_secret_key() -> bytes:
+    """Return the HMAC secret from the MOBILE_HASH_KEY environment variable.
+
+    There is deliberately no fallback value: a key that is public in the source
+    code would let anyone reverse the hashes by trying every possible mobile number.
+
+    :raises RuntimeError: if the variable is missing, empty, or still the
+        placeholder from ``.env.example``.
+    :return: The secret key as bytes.
+    """
+    key = os.environ.get("MOBILE_HASH_KEY", "").strip()
+    if not key or key == PLACEHOLDER_KEY:
+        raise RuntimeError(
+            "MOBILE_HASH_KEY is not set. Copy .env.example to .env and set it to a long random "
+            "value (python3 -c \"import secrets; print(secrets.token_hex(32))\")."
+        )
+    return key.encode()
 
 def hash_mobile(mobile: str) -> str:
     """Deterministically hash a mobile number using HMAC-SHA256.
@@ -20,10 +38,11 @@ def hash_mobile(mobile: str) -> str:
 
     :param mobile: The raw mobile number entered by the user.
     :type mobile: str
+    :raises RuntimeError: if MOBILE_HASH_KEY is not configured.
     :return: A 64-character hex-encoded HMAC-SHA256 digest.
     :rtype: str
     """
-    return hmac.new(SECRET_KEY, mobile.encode(), hashlib.sha256).hexdigest()
+    return hmac.new(get_secret_key(), mobile.encode(), hashlib.sha256).hexdigest()
 
 def prompt_mobile() -> str:
     while True:

@@ -50,6 +50,7 @@ def main():
 
     Orchestrates the entire program flow:
 
+    0. Verifies the MOBILE_HASH_KEY secret is configured (exits with a clear message if not).
     1. Loads persisted player career data and the assignable player-ID
        pool from disk.
     2. Builds the home and visiting teams and prompts for match
@@ -64,6 +65,13 @@ def main():
         the players CSV and player-ID JSON files as side effects.
     """
     console = Console()
+    # Fail early (before any data entry) if the hashing secret is not configured
+    try:
+        get_secret_key()
+    except RuntimeError as err:
+        console.print(f"[bold red]Configuration error:[/] {err}")
+        raise SystemExit(1)
+
     console.print(Panel("[bold cyan]Welcome to CricScorer[/]", expand = True, padding=(1, 30), border_style="green"))
 
     #loading storage files

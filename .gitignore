@@ -6,3 +6,8 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .mypy_cache/
+.coverage
+
+# Runtime data (names and hashed mobile numbers)
+players.csv
+new_ids.json
