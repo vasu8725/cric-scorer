@@ -12,7 +12,7 @@ The project is intentionally **modular**: pure statistical formulas, data persis
 
 ## Installation and Setup
 
-To run CricScorer on your local machine, ensure you have Python 3 installed.
+To run CricScorer on your local machine, ensure you have **Python 3.10 or newer** installed (the scoring engine uses `match` statements).
 You can install it from here : https://www.python.org/downloads/
 
 1. **Clone the Repository:** Ensure all files, including the `src/` directory, remain in their relative paths.
@@ -58,15 +58,23 @@ You can install it from here : https://www.python.org/downloads/
       python3 -c "import secrets; print(secrets.token_hex(32))"         # use python if python3 doesn't work for this command
    ```
 
+   The key is mandatory: there is no built-in default. If `MOBILE_HASH_KEY` is missing, empty, or still the placeholder from `.env.example`, the app exits immediately with a clear error before any data is entered.
+
 5. **Run the Application:**
 
    ```bash
       python project.py
    ```
 
+6. **Run the Tests (optional):**
+
+   ```bash
+      python -m pytest
+   ```
+
 ## Architecture and File Structure
 
-CricScorer is deliberately **modular**: instead of one long script, the project is split into a `src/` package of small, single-responsibility modules, each owning exactly one concern — pure math, data persistence, pre-match setup, in-match selection, the scoring engine, or terminal rendering — and `project.py` sits on top as a thin orchestrator that wires them together. No module reaches into another's job: `src/calculator.py` never touches the terminal, `src/display.py` never mutates game state, and `src/storage.py` is the only file that ever opens `players.csv` or `new_ids.json`. This keeps each piece independently readable, independently testable, and safe to change without rippling side effects into unrelated parts of the app. `project.py` is the only module that touches the filesystem directly or drives the overall match flow; everything else is imported into it (directly, or transitively through `src/scorer.py`).
+CricScorer is deliberately **modular**: instead of one long script, the project is split into a `src/` package of small, single-responsibility modules, each owning exactly one concern — pure math, data persistence, pre-match setup, in-match selection, the scoring engine, or terminal rendering — and `project.py` sits on top as a thin orchestrator that wires them together. No module reaches into another's job: `src/calculator.py` never touches the terminal, `src/display.py` never mutates game state, and `src/storage.py` is the only file that ever opens `players.csv` or `new_ids.json`. This keeps each piece independently readable, independently testable, and safe to change without rippling side effects into unrelated parts of the app. `project.py` decides when player data is loaded and saved (it calls `src/storage.py`, the only module that opens files) and drives the overall match flow; everything else is imported into it (directly, or transitively through `src/scorer.py`).
 
 ```mermaid
 graph TD;
@@ -89,17 +97,25 @@ _Numbered solid arrows follow `project.py`'s actual call order top to bottom (`s
 
 **`project.py`**: The main entry point for the application. It orchestrates file I/O (loading and saving data), establishes the initial team setup, prompts for match conditions (overs, toss), controls the flow of the two innings, and builds the toss/target/result messages shown to the user.
 
-**`test_project.py`**: Contains the pytest test suite (7 tests). It checks the message-building functions in `project.py` (`build_toss_string`, `build_target_string`, `build_result_string`) against expected output, including wins by runs, wins by wickets, and ties. It also tests the pure statistical functions in `src/calculator.py` (`current_run_rate`, `required_run_rate`, `strike_rate`, `economy`) for correct rounding, division-by-zero handling, and TypeError on non-integer arguments.
+**`test_project.py`**: The core pytest suite (7 tests). It checks the message-building functions in `project.py` (`build_toss_string`, `build_target_string`, `build_result_string`) against expected output, including wins by runs, wins by wickets, and ties. It also tests the pure statistical functions in `src/calculator.py` (`current_run_rate`, `required_run_rate`, `strike_rate`, `economy`) for correct rounding, division-by-zero handling, and TypeError on non-integer arguments.
+
+**`test_scorer.py`**: Tests for the ball-by-ball scoring engine in `src/scorer.py` (runs, byes, wides, no-balls, bowler wickets, run-outs, strike rotation) and for whole innings replayed with scripted user input, including chases that end at the target, all-out innings, and invalid delivery/event combinations being re-recorded.
+
+**`test_storage_and_privacy.py`**: Tests for HMAC hashing (deterministic, key-dependent, no fallback key), the mobile-number prompt, player-ID generation, and career-stat persistence — including a check that the raw mobile number never appears in `players.csv`.
+
+**`conftest.py`**: Shared pytest fixture that gives every test a known `MOBILE_HASH_KEY` and a clean per-session mobile registry.
 
 **`requirements.txt`**: Lists the external dependencies required to run the project — `rich` for terminal formatting, `pytest` for testing, and `python-dotenv` for loading environment variables from `.env`.
 
-**`.env.example`**: A template file showing the required environment variable (`MOBILE_HASH_KEY`) needed for local configuration, without exposing any real secret.
+**`.env.example`**: A template file showing the required environment variable (`MOBILE_HASH_KEY`) needed for local configuration, without exposing any real secret. The app refuses to run with the placeholder value left in place.
 
-**`.gitignore`**: Specifies intentionally untracked files (like the `.venv` directory and the real `.env` secret) that Git should ignore.
+**`.gitignore`**: Specifies intentionally untracked files (like the `.venv` directory, the real `.env` secret, and the runtime data files `players.csv` and `new_ids.json`) that Git should ignore.
 
-**`players.csv`**: A flat-file database that persists player names, HMAC-hashed mobile numbers, and lifetime career statistics (matches, runs, wickets) across different application sessions.
+**`LICENSE`**: The MIT License.
 
-**`new_ids.json`**: A JSON file that tracks and persists the pool of unique, assignable player IDs to ensure no two players share the same ID.
+**`players.csv`**: A flat-file database, created automatically after your first match, that persists player names, IDs, HMAC-hashed mobile numbers, and lifetime career statistics (matches, runs scored, balls faced, runs conceded, balls bowled, wickets) across sessions. It is listed in `.gitignore` because it holds personal data.
+
+**`new_ids.json`**: A JSON file, also created automatically, that tracks and persists the pool of unique, assignable player IDs to ensure no two players share the same ID. It is listed in `.gitignore`.
 
 **`src/__init__.py`**: An empty file that initializes `src` as a Python package, allowing its modules to be imported seamlessly.
 
@@ -144,6 +160,8 @@ Once the first ball is bowled, the application uses a strict, rapid-fire numeric
 - **Runs by batter** (`1`) cannot be recorded on a **Wide** (`2`) — a batter can't score off the bat on a wide, since it isn't a legal delivery. Use **Byes** (`2`) instead to record any runs run on a wide.
 - **Bowler's Wicket** (`3`) can only be recorded on a **Legal Delivery** (`1`) — a bowler cannot be credited with a wicket on a **Wide** (`2`) or **No-ball** (`3`). (Run-outs are still possible on any delivery type, and they don't count as a bowler's dismissal.)
 
+**Entering Mobile Numbers:** Each player is registered with a mobile number (digits only). The same number cannot be used twice within one match. Players are recognised across matches by their number, so **always enter it in the same format** (for example, always without a country code) or the app will treat it as a different player and start a new career record.
+
 **Choosing a Batter or Bowler:** Whenever you're prompted to pick the next batter (e.g. after a wicket) or the next bowler (e.g. at the start of an over), the application prints a numbered table with `#`, `Name`, and `ID` columns. Always enter the number from the leftmost **`#` column** — this is the player's position in that table, not their `ID`. The `ID` column is just shown for reference (it's the player's permanent career identifier); entering it instead of the `#` will be rejected as an invalid choice.
 
 The CLI automatically handles strike rotation (e.g., swapping ends on an odd number of runs or at the end of an over), bowler limits, and target tracking based entirely on these numeric inputs.
@@ -172,7 +190,7 @@ To persist career statistics and player IDs, the application uses `players.csv` 
 To correctly track a player's career statistics across multiple matches and tournaments, the app uses a mobile number as a unique identifier.
 
 - **Trade-off:** Storing raw mobile numbers in a plain-text CSV is a severe privacy risk.
-- **Justification:** Instead of generating random, hard-to-remember usernames, the application accepts the mobile number and immediately passes it through an HMAC-SHA256 hashing function using a local `.env` secret key. The CSV only stores the resulting hex digest. This ensures the lookup remains deterministic for the application, but the actual phone numbers are never exposed in the file system. A secret key (rather than a plain unsalted hash) was used specifically so the hash can't be brute-forced from the relatively small space of valid mobile numbers.
+- **Justification:** Instead of generating random, hard-to-remember usernames, the application accepts the mobile number and immediately passes it through an HMAC-SHA256 hashing function using a local `.env` secret key. The CSV only stores the resulting hex digest. This ensures the lookup remains deterministic for the application, but the actual phone numbers are never exposed in the file system. A secret key (rather than a plain unsalted hash) was used specifically so the hash can't be brute-forced from the relatively small space of valid mobile numbers. For the same reason there is deliberately no default key in the code: a key visible in the source would make the hashes reversible, so the app exits at startup if `MOBILE_HASH_KEY` is not configured.
 
 ## Future Enhancements (Roadmap)
 
