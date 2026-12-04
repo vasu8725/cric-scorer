@@ -56,6 +56,22 @@ class Player:
         self.career_wickets = 0
         self.career_matches = 0
 
+    def __eq__(self, other):
+        if not isinstance(other, Player):
+            return NotImplemented
+        # Compare all relevant attributes for equality.
+        # Career stats are not included as they do not change during a match.
+        return (
+            self.__name == other.__name
+            and self.__mobile == other.__mobile
+            and self.__id == other.__id
+            and self.runs_scored == other.runs_scored
+            and self.balls_faced == other.balls_faced
+            and self.runs_conceded == other.runs_conceded
+            and self.balls_bowled == other.balls_bowled
+            and self.wickets_taken == other.wickets_taken
+        )
+
     def batting_stat(self)->tuple[str,int,int,str]:
         """Build this player's batting figures for display.
 
@@ -64,7 +80,7 @@ class Player:
             batting scorecard row.
         """
         return (self.name, self.runs_scored, self.balls_faced, strike_rate(self.runs_scored,self.balls_faced))
-        
+
     def bowling_stat(self) -> tuple[str, str, int, int, str]:
         """Build this player's bowling figures for display.
 
@@ -79,12 +95,12 @@ class Player:
     def name(self) -> str:
         """Return the player's display name (read-only)."""
         return self.__name
-        
+
     @property
     def mobile(self) -> str:
         """Return the player's mobile number (read-only)."""
         return self.__mobile
-    
+
     @property
     def id(self) -> int:
         """Return the player's unique assigned ID (read-only)."""
@@ -120,6 +136,21 @@ class Team:
         self.batters_played: list[Player] = []
         self.over_limit = 0                      #over limit for bowlers
         self.bowler_limit = 0                    #number of bowlers that can bowl exactly one extra over after reaching the limit
+
+    def __eq__(self, other):
+        if not isinstance(other, Team):
+            return NotImplemented
+        # Compare all relevant attributes for equality, including the list of players and batters played.
+        return (
+            self.name == other.name
+            and self.score == other.score
+            and self.balls == other.balls
+            and self.wickets == other.wickets
+            and self.players == other.players
+            and self.batters_played == other.batters_played
+            and self.over_limit == other.over_limit
+            and self.bowler_limit == other.bowler_limit
+        )
 
     def overs_str(self) -> str:
         """Format the team's balls faced as an overs string.
