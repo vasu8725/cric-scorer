@@ -9,6 +9,7 @@ completed, or target reached).
 """
 
 from __future__ import annotations
+import copy
 from .models import Player, Team
 from .setup_helpers import prompt_int
 from .input_helpers import add_batter, add_bowler
@@ -38,7 +39,7 @@ def _from_bat(bat: Team, strike: Player, non_strike: Player, bowler: Player, del
         confirmation = input(f"Are you sure to log {r} runs? (y/n): ").lower()
         if confirmation == "y":
             break
-    
+
     strike.runs_scored += r
     strike.balls_faced += 1
     bat.score += r
@@ -59,7 +60,7 @@ def _byes(bat: Team, strike: Player, non_strike: Player, bowler: Player, deliver
         confirmation = input(f"Are you sure to log {r} runs? (y/n): ").lower()
         if confirmation == "y":
             break
-    
+
     bat.score += r
     if delivery_type == 1:
         strike.balls_faced += 1
@@ -96,7 +97,7 @@ def _run_out(bat: Team, strike: Player, non_strike: Player, bowler: Player,overs
             strike, non_strike = _byes(bat, strike, non_strike, bowler, delivery_type)
 
     bat.wickets += 1
-        
+
     batter_out = prompt_int(f"  Who out (1.{strike.name}/2.{non_strike.name}): ", 1, 2)
     end = prompt_int(f"  Run out at (1.striker's/2.non striker's) end: ", 1, 2)
 
@@ -112,32 +113,69 @@ def _run_out(bat: Team, strike: Player, non_strike: Player, bowler: Player,overs
         else:
             non_strike = add_batter(bat)
     return strike, non_strike
-    
+
 # =========================== innings ===========================
 
 def innings(bat: Team, bowl: Team, overs: int, target: int | None = None) -> None:
     bowl.over_limit = overs // 5
     bowl.bowler_limit = overs % 5
 
+    # set up initial players
     strike     = add_batter(bat, "Striker")
     non_strike = add_batter(bat, "Non striker")
     bowler     = add_bowler(bowl)
+    # set up undo copies to maintain state for reverting one delivery if the user chooses to undo.
+    undo_strike = copy.deepcopy(strike)
+    undo_non_strike = copy.deepcopy(non_strike)
+    undo_bowler = copy.deepcopy(bowler)
+    undo_bat = copy.deepcopy(bat)
+    undo_bowl = copy.deepcopy(bowl)
 
     print(f"\n{strike.name} and {non_strike.name} are at the crease. {strike.name} is on strike. {bowler.name} will open the attack for {bowl.name}\n")
     live(bat, strike, non_strike, bowler, overs, target)
-    
+
     while bat.wickets < 10 and bat.balls < overs * 6:
         # check target
         if target and bat.score >= target:
             break
 
-        print("\n  Delivery type:")
-        print("  1.Legal  2.Wide  3.No-ball")
-        delivery_type = prompt_int("  Choice: ", 1, 3)
-        print("\n  Possible events:")
-        print("  1.Runs by batter   2.Byes   3.Bowler's Wicket   4.Run-out")
+        # Once continue is selected, there is no going back. Also user can undo only once before recording a new delivery.
+        print("\n  1. Continue  2. Undo last delivery")
+        action = prompt_int("  Action: ", 1, 2)
+
+        # continue with the current delivery.
+        if action == 1:
+            undo_strike.__dict__.update(strike.__dict__)
+            undo_non_strike.__dict__.update(non_strike.__dict__)
+            undo_bowler.__dict__.update(bowler.__dict__)
+            undo_bat.__dict__.update(bat.__dict__)
+            undo_bowl.__dict__.update(bowl.__dict__)
+        # undo the last delivery and restore the previous state of the game.
+        elif action == 2:
+            # if previous and current state of the game is same, then there is nothing to undo.
+            if (undo_strike == strike
+                and undo_non_strike == non_strike
+                and undo_bowler == bowler
+                and undo_bat == bat
+                and undo_bowl == bowl
+            ):
+                print("\n  Cannot undo more than once/ nothing to undo. Please record the next delivery.")
+            # else undo the last delivery and restore the previous state of the game.
+            else:
+                strike.__dict__.update(undo_strike.__dict__)
+                non_strike.__dict__.update(undo_non_strike.__dict__)
+                bowler.__dict__.update(undo_bowler.__dict__)
+                bat.__dict__.update(undo_bat.__dict__)
+                bowl.__dict__.update(undo_bowl.__dict__)
+                print("\n  Last delivery undone. Please record the next delivery.")
+            live(bat, strike, non_strike, bowler, overs, target)
+            continue
+
+
+        print("\n  1.Legal  2.Wide  3.No-ball")
+        delivery_type = prompt_int("  Delivery type: ", 1, 3)
+        print("\n  1.Runs by batter   2.Byes   3.Bowler's Wicket   4.Run-out")
         event_occured = prompt_int("  Choose event: ", 1, 4)                      # Taking in the event occured
-        
 
         try:
             match event_occured:
@@ -153,7 +191,7 @@ def innings(bat: Team, bowl: Team, overs: int, target: int | None = None) -> Non
             print(f"\n  {err}")
             print("  Please record this delivery again.")
             continue
-        
+
         if bat.wickets == 10 or bat.balls == overs * 6:
             break
 
