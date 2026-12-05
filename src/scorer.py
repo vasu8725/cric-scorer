@@ -140,8 +140,8 @@ def innings(bat: Team, bowl: Team, overs: int, target: int | None = None) -> Non
             break
 
         # Once continue is selected, there is no going back. Also user can undo only once before recording a new delivery.
-        print("\n  1. Continue  2. Undo last delivery")
-        action = prompt_int("  Action: ", 1, 2)
+        print("\n  1. Continue  2. Undo last delivery  3. Swap batters")
+        action = prompt_int("  Action: ", 1, 3)
 
         # continue with the current delivery.
         if action == 1:
@@ -168,6 +168,11 @@ def innings(bat: Team, bowl: Team, overs: int, target: int | None = None) -> Non
                 bat.__dict__.update(undo_bat.__dict__)
                 bowl.__dict__.update(undo_bowl.__dict__)
                 print("\n  Last delivery undone. Please record the next delivery.")
+            live(bat, strike, non_strike, bowler, overs, target)
+            continue
+        # swap the strike without recording a delivery.
+        elif action == 3:
+            strike, non_strike = _rotate(strike, non_strike)
             live(bat, strike, non_strike, bowler, overs, target)
             continue
 
