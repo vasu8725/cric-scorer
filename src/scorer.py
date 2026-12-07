@@ -117,6 +117,11 @@ def _run_out(bat: Team, strike: Player, non_strike: Player, bowler: Player,overs
 # =========================== innings ===========================
 
 def innings(bat: Team, bowl: Team, overs: int, target: int | None = None) -> None:
+
+    # work on local copies, main's Team objects are updated once, at the end
+    real_bat, real_bowl = bat, bowl
+    bat, bowl = copy.deepcopy((real_bat, real_bowl))
+
     bowl.over_limit = overs // 5
     bowl.bowler_limit = overs % 5
 
@@ -124,12 +129,8 @@ def innings(bat: Team, bowl: Team, overs: int, target: int | None = None) -> Non
     strike     = add_batter(bat, "Striker")
     non_strike = add_batter(bat, "Non striker")
     bowler     = add_bowler(bowl)
-    # set up undo copies to maintain state for reverting one delivery if the user chooses to undo.
-    undo_strike = copy.deepcopy(strike)
-    undo_non_strike = copy.deepcopy(non_strike)
-    undo_bowler = copy.deepcopy(bowler)
-    undo_bat = copy.deepcopy(bat)
-    undo_bowl = copy.deepcopy(bowl)
+    # set up undo snapshot for reverting one delivery if the user chooses to undo.
+    snapshot = None
 
     print(f"\n{strike.name} and {non_strike.name} are at the crease. {strike.name} is on strike. {bowler.name} will open the attack for {bowl.name}\n")
     live(bat, strike, non_strike, bowler, overs, target)
@@ -145,29 +146,18 @@ def innings(bat: Team, bowl: Team, overs: int, target: int | None = None) -> Non
 
         # continue with the current delivery.
         if action == 1:
-            undo_strike.__dict__.update(strike.__dict__)
-            undo_non_strike.__dict__.update(non_strike.__dict__)
-            undo_bowler.__dict__.update(bowler.__dict__)
-            undo_bat.__dict__.update(bat.__dict__)
-            undo_bowl.__dict__.update(bowl.__dict__)
+            # save the current state of the game before recording the next delivery.
+            snapshot = copy.deepcopy((strike, non_strike, bowler, bat, bowl))
         # undo the last delivery and restore the previous state of the game.
         elif action == 2:
-            # if previous and current state of the game is same, then there is nothing to undo.
-            if (undo_strike == strike
-                and undo_non_strike == non_strike
-                and undo_bowler == bowler
-                and undo_bat == bat
-                and undo_bowl == bowl
-            ):
-                print("\n  Cannot undo more than once/ nothing to undo. Please record the next delivery.")
+            # no snapshot: nothing recorded yet, or the last delivery was already undone.
+            if snapshot is None:
+                print("\n  Cannot undo more than once / nothing to undo. Please record the next delivery.")
             # else undo the last delivery and restore the previous state of the game.
             else:
-                strike.__dict__.update(undo_strike.__dict__)
-                non_strike.__dict__.update(undo_non_strike.__dict__)
-                bowler.__dict__.update(undo_bowler.__dict__)
-                bat.__dict__.update(undo_bat.__dict__)
-                bowl.__dict__.update(undo_bowl.__dict__)
-                print("\n  Last delivery undone. Please record the next delivery.")
+                strike, non_strike, bowler, bat, bowl = snapshot
+                snapshot = None
+                print("\n  Last delivery undone. Please re-record the delivery.")
             live(bat, strike, non_strike, bowler, overs, target)
             continue
         # swap the strike without recording a delivery.
@@ -176,14 +166,13 @@ def innings(bat: Team, bowl: Team, overs: int, target: int | None = None) -> Non
             live(bat, strike, non_strike, bowler, overs, target)
             continue
 
-
         print("\n  1.Legal  2.Wide  3.No-ball")
         delivery_type = prompt_int("  Delivery type: ", 1, 3)
         print("\n  1.Runs by batter   2.Byes   3.Bowler's Wicket   4.Run-out")
-        event_occured = prompt_int("  Choose event: ", 1, 4)                      # Taking in the event occured
+        event_occurred = prompt_int("  Choose event: ", 1, 4)                     # Taking in the event occurred
 
         try:
-            match event_occured:
+            match event_occurred:
                 case 1:
                     strike, non_strike = _from_bat(bat, strike, non_strike, bowler, delivery_type)
                 case 2:
@@ -193,6 +182,8 @@ def innings(bat: Team, bowl: Team, overs: int, target: int | None = None) -> Non
                 case 4:
                     strike, non_strike = _run_out(bat, strike, non_strike, bowler, overs, delivery_type)
         except ValueError as err:
+            # once continue is selected there is no going back, so a rejected delivery clears the undo.
+            snapshot = None
             print(f"\n  {err}")
             print("  Please record this delivery again.")
             continue
@@ -211,3 +202,7 @@ def innings(bat: Team, bowl: Team, overs: int, target: int | None = None) -> Non
             live(bat, strike, non_strike, bowler, overs, target)
 
     live(bat, strike, non_strike, bowler, overs, target)
+
+    # update the main Team objects with the final state of the innings
+    real_bat.__dict__.update(bat.__dict__)
+    real_bowl.__dict__.update(bowl.__dict__)
